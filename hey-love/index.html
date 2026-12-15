@@ -41,8 +41,11 @@
 <canvas id="c"></canvas>
 <div id="hint">tap to replay</div>
 <div id="open">tap to open 💙</div>
-<audio id="song" src="song.mp3" loop preload="auto"></audio>
+<audio id="song" src="song.mp3" loop preload="none"></audio>
 <script>
+// Music is paused for now. Set this to true to turn it back on (it plays song.mp3).
+const MUSIC = false;
+
 // Change the name here, or add ?name=Julie to the end of the link.
 const NAME = new URLSearchParams(location.search).get("name") || "Julie";
 
@@ -68,8 +71,8 @@ const WALK = 3800, HUG = 1200, HOLD = 3000, FADE = 1200;
 const T_HUG = WALK, T_HOLD = T_HUG + HUG, T_DISSOLVE = T_HOLD + HOLD, T_POEM = T_DISSOLVE + FADE;
 
 // The ending: time to read the poem, then it falls as snow and becomes a bunny
-const READ = 60000;                                  // 1 minute to read (milliseconds)
-const E_FORM = 5600, E_SIT = 8000, E_RUN = 10400, E_END = 17600;   // after the minute is up
+const READ = 20000;                                  // 20 seconds to read (milliseconds)
+const E_FORM = 5600, E_SIT = 8000, E_RUN = 10400, E_END = 17600;   // after the reading time is up
 
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -998,7 +1001,7 @@ openEl.addEventListener("click", (e) => {
   started = true;
   openEl.classList.add("gone");
   flurry();
-  song.play().catch(() => {});
+  if (MUSIC) song.play().catch(() => {});
   document.fonts.load("40px 'Pacifico'").catch(() => {}).then(() => {
     start();
     requestAnimationFrame(loop);
