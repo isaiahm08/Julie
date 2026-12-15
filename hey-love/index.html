@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>For You 💙</title>
-<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
 <style>
   html, body {
     margin: 0; height: 100%; overflow: hidden; font-family: Georgia, serif;
@@ -20,7 +20,7 @@
   #open {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: radial-gradient(ellipse at 50% 110%, #06406b 0%, #04223d 45%, #020c1a 100%);
-    color: #29b6f6; font-family: 'Dancing Script', cursive; font-size: clamp(30px, 7vw, 56px);
+    color: #29b6f6; font-family: 'Pacifico', cursive; font-size: clamp(30px, 7vw, 56px);
     text-shadow: 0 0 18px rgba(41, 182, 246, 0.6);
     cursor: pointer; transition: opacity 1.2s; z-index: 2;
     animation: pulse 2.4s ease-in-out infinite;
@@ -61,6 +61,8 @@ const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
 const sand = document.createElement("canvas");   // holds poem grains that have landed
 const sctx = sand.getContext("2d");
+const fig = document.createElement("canvas");    // the couple, drawn flat so overlaps blend cleanly
+const fctx = fig.getContext("2d");
 const hintEl = document.getElementById("hint");
 
 let W, H, dpr, cx, groundY, Hf, stars;
@@ -75,11 +77,12 @@ const lerp = (a, b, k) => a + (b - a) * k;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
-  for (const c of [canvas, sand]) { c.width = W * dpr; c.height = H * dpr; }
+  for (const c of [canvas, sand, fig]) { c.width = W * dpr; c.height = H * dpr; }
   canvas.style.width = W + "px";
   canvas.style.height = H + "px";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   cx = W / 2;
   Hf = Math.min(H * 0.42, W * 0.62);   // height of the taller person
@@ -115,7 +118,7 @@ function enter(c, p, k) {
   const h = Hf * p.s;
   c.save();
   c.translate(p.x, groundY);
-  c.rotate(p.d * 0.05 * k + p.sway);   // lean in toward each other
+  c.rotate(p.d * (p.her ? 0.03 : 0.05) * k + p.sway);   // lean in toward each other
   c.lineCap = c.lineJoin = "round";
   return h;
 }
@@ -174,7 +177,7 @@ function drawArm(c, p, k) {
   const sx = d * 0.01 * h, sy = -0.74 * h;
   // angles: 0 = straight ahead, PI/2 = straight down
   const hang = 1.45 + p.swing * 0.6;
-  const up   = lerp(hang, p.her ? 0.35 : -0.05, k);
+  const up   = lerp(hang, p.her ? 0.35 : 0.25, k);
   const fore = lerp(hang + 0.1, p.her ? 1.0 : 1.2, k);
   const ex = sx + d * Math.cos(up) * 0.16 * h,   ey = sy + Math.sin(up) * 0.16 * h;
   const hx = ex + d * Math.cos(fore) * 0.15 * h, hy = ey + Math.sin(fore) * 0.15 * h;
@@ -272,14 +275,14 @@ function buildPoem() {
 
   let fs = Math.min(H * 0.05, 40);
   const fit = () => {
-    m.font = `700 ${fs}px 'Dancing Script', cursive`;
+    m.font = `${fs}px 'Pacifico', cursive`;
     let widest = 0;
     for (const line of POEM.slice(1)) widest = Math.max(widest, m.measureText(line).width);
     return widest;
   };
   const widest = fit();
   if (widest > W * 0.94) fs *= (W * 0.94) / widest;
-  const lh = fs * 1.42, nameFs = fs * 1.9;
+  const lh = fs * 1.62, nameFs = fs * 1.9;
   const total = nameFs * 1.3 + lh * (POEM.length - 1);
   if (total > H * 0.9) fs *= (H * 0.9) / total;
 
@@ -287,12 +290,12 @@ function buildPoem() {
   m.textAlign = "center";
   m.textBaseline = "middle";
 
-  let y = H / 2 - (fs * 1.9 * 1.3 + fs * 1.42 * (POEM.length - 1)) / 2 + fs * 1.9 * 0.6;
+  let y = H / 2 - (fs * 1.9 * 1.3 + fs * 1.62 * (POEM.length - 1)) / 2 + fs * 1.9 * 0.6;
   poemTargets = [];
   POEM.forEach((line, li) => {
     const size = li === 0 ? fs * 1.9 : fs;
     m.clearRect(0, 0, W, H);
-    m.font = `700 ${size}px 'Dancing Script', cursive`;
+    m.font = `${size}px 'Pacifico', cursive`;
     m.fillStyle = "#fff";
     m.fillText(line, cx, y);
     const top = Math.max(0, Math.floor(y - size)), bottom = Math.min(H, Math.ceil(y + size));
@@ -309,7 +312,7 @@ function buildPoem() {
     }
     grains.sort((a, b) => a.order - b.order);
     poemTargets.push(...grains);
-    y += li === 0 ? size * 0.7 + fs * 1.42 * 0.75 : fs * 1.42;
+    y += li === 0 ? size * 0.7 + fs * 1.62 * 0.75 : fs * 1.62;
   });
   rate = Math.max(3, Math.ceil(poemTargets.length / (60 * 13)));   // about 13 seconds to write
 }
@@ -365,7 +368,13 @@ function loop(now) {
   drawStars(now);
 
   if (t < T_DISSOLVE) {
-    drawCouple(ctx, t, true);
+    fctx.clearRect(0, 0, W, H);
+    drawCouple(fctx, t, false);
+    ctx.save();
+    ctx.shadowColor = "rgba(170, 215, 255, 0.75)";
+    ctx.shadowBlur = 24;
+    ctx.drawImage(fig, 0, 0, W, H);
+    ctx.restore();
   } else {
     if (!dissolved) { dissolve(T_DISSOLVE); dissolved = true; }
     drawDust(t);
@@ -405,7 +414,7 @@ openEl.addEventListener("click", (e) => {
   started = true;
   openEl.classList.add("gone");
   song.play().catch(() => {});
-  document.fonts.load("700 40px 'Dancing Script'").catch(() => {}).then(() => {
+  document.fonts.load("40px 'Pacifico'").catch(() => {}).then(() => {
     start();
     requestAnimationFrame(loop);
   });
