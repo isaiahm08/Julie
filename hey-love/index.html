@@ -14,7 +14,8 @@
   #c { position: relative; z-index: 1; }
   #hint {
     position: fixed; left: 0; right: 0; bottom: 3.5%;
-    text-align: center; color: #a9d3ec; font: 14px system-ui, sans-serif;
+    text-align: center; color: #e4eefc; font: 14px system-ui, sans-serif;
+    text-shadow: 0 1px 6px rgba(15, 25, 55, 0.8);
     opacity: 0; transition: opacity 2s; pointer-events: none; z-index: 1;
   }
   .show { opacity: 1 !important; }
@@ -27,9 +28,7 @@
   }
   @keyframes pulse { 50% { color: #81d4fa; text-shadow: 0 0 28px rgba(129, 212, 250, 0.8); } }
   #ground {
-    position: fixed; left: -15%; right: -15%; top: 60%; bottom: -10%; z-index: 0;
-    border-radius: 50% 50% 0 0 / 9% 9% 0 0;
-    background: linear-gradient(#4b80a8 0%, #2c5f88 22%, #12395a 80%);
+    position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0;
     opacity: 0; transition: opacity 3s; pointer-events: none;
   }
   #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
@@ -37,7 +36,7 @@
 </style>
 </head>
 <body>
-<div id="ground"></div>
+<canvas id="ground"></canvas>
 <canvas id="snow"></canvas>
 <canvas id="c"></canvas>
 <div id="hint">tap to replay</div>
@@ -122,7 +121,7 @@ function scene(t) {
   const e = easeOut(walk);
   const k = ease(clamp01((t - T_HUG) / HUG));       // 0 = arms down, 1 = full hug
   const far = Math.min(W * 0.4, Hf * 1.1);
-  const gap = lerp(Hf * 0.13, Hf * 0.08, k);
+  const gap = lerp(Hf * 0.13, Hf * 0.068, k);
   const off = gap + far * (1 - e);
   const swing = Math.sin(t / 165) * 0.36 * Math.min(1, (1 - walk) * 4);
   const sway = Math.sin(t / 700) * 0.015 * k;        // gentle rocking while hugging
@@ -134,18 +133,14 @@ function scene(t) {
 }
 
 // Colors for the couple. Change these to match you two.
-const SKIN = "#e8b48f", BLUSH = "#e58f83";
+const SKIN = "#e8b48f", SKIN_SHADE = "#d89f7a", BLUSH = "#e58f83";
 const RED = "#d7263d", RED_EDGE = "#a3152a", GREEN = "#1f8a4c", WHITE = "#fff6f0";
 
-// Both people are drawn facing right; hers is mirrored so they face each other
-function enter(c, p, k) {
-  const h = Hf * p.s;
-  c.save();
-  c.translate(p.x, groundY);
-  c.rotate(p.d * (p.her ? 0.03 : 0.05) * k + p.sway);   // lean in toward each other
-  c.scale(p.d * h, h);                                  // 1 unit = this person's height
-  c.lineCap = c.lineJoin = "round";
-  return h;
+// Everything below is measured in "his height": 1 = the top of his head, 0 = the ground.
+// place() turns a point on a person (x = forward) into a point in the scene.
+function place(p, x, y) {
+  const a = p.lean, lx = p.d * x * p.s, ly = y * p.s;
+  return [p.x + lx * Math.cos(a) - ly * Math.sin(a), lx * Math.sin(a) + ly * Math.cos(a)];
 }
 
 function line(c, pts, w, color) {
@@ -163,29 +158,30 @@ function dot(c, x, y, r, color) {
 function torsoPath(c) {
   c.beginPath();
   c.moveTo(-0.03, -0.79);
-  c.quadraticCurveTo(-0.075, -0.785, -0.078, -0.72);
-  c.lineTo(-0.082, -0.46);
+  c.bezierCurveTo(-0.07, -0.785, -0.082, -0.75, -0.083, -0.7);
+  c.bezierCurveTo(-0.086, -0.62, -0.076, -0.54, -0.082, -0.46);
   c.quadraticCurveTo(-0.08, -0.435, -0.055, -0.435);
   c.lineTo(0.055, -0.435);
   c.quadraticCurveTo(0.08, -0.435, 0.08, -0.46);
-  c.lineTo(0.07, -0.72);
-  c.quadraticCurveTo(0.065, -0.785, 0.03, -0.79);
+  c.bezierCurveTo(0.076, -0.54, 0.084, -0.62, 0.078, -0.69);
+  c.bezierCurveTo(0.074, -0.75, 0.062, -0.785, 0.03, -0.79);
   c.closePath();
 }
 
-function drawBody(c, p, k) {
-  enter(c, p, k);
-  const headX = 0.012, headY = -0.89, R = 0.072;
+function drawBody(c, p) {
+  c.save();
+  c.translate(p.x, 0); c.rotate(p.lean); c.scale(p.d * p.s, p.s);
 
   // legs and shoes
-  for (const a of [-p.swing, p.swing]) {
+  for (const a of [-p.swing - 0.035, p.swing + 0.035]) {
     const fx = Math.sin(a) * 0.42, fy = -0.45 + Math.cos(a) * 0.42;
-    line(c, [[0, -0.45], [fx, fy]], 0.062, p.jeans);
-    line(c, [[fx, fy + 0.012], [fx + 0.035, fy + 0.014]], 0.045, p.shoes);
+    c.fillStyle = p.jeans;
+    c.beginPath();
+    c.moveTo(-0.045, -0.46); c.lineTo(0.045, -0.46);
+    c.lineTo(fx + 0.029, fy); c.lineTo(fx - 0.029, fy);
+    c.closePath(); c.fill();
+    line(c, [[fx - 0.006, fy + 0.012], [fx + 0.038, fy + 0.016]], 0.044, p.shoes);
   }
-
-  // neck
-  line(c, [[0, -0.77], [headX, headY + 0.04]], 0.045, SKIN);
 
   // Christmas hoodie: red, with a green band, white zigzag and white hem
   torsoPath(c);
@@ -203,60 +199,145 @@ function drawBody(c, p, k) {
   for (let i = 0; i < 5; i++) dot(c, -0.07 + i * 0.035, -0.525, 0.006, WHITE);
   c.restore();
   torsoPath(c);
-  c.strokeStyle = RED_EDGE; c.lineWidth = 0.007; c.stroke();
-
-  // hood, folded down behind the neck
-  c.fillStyle = RED;
-  c.beginPath(); c.ellipse(-0.04, -0.785, 0.05, 0.03, 0.35, 0, Math.PI * 2); c.fill(); c.stroke();
-
-  // head
-  dot(c, headX, headY, R, SKIN);
-  dot(c, headX + R * 0.97, headY + 0.012, 0.011, SKIN);              // nose
-  dot(c, headX + 0.036, headY + 0.028, 0.013, BLUSH);                // cheek
-  c.strokeStyle = "#3a231a"; c.lineWidth = 0.007;                    // happy closed eye
-  c.beginPath(); c.arc(headX + 0.042, headY + 0.004, 0.012, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
-
-  // hair
-  c.fillStyle = p.hair;
-  c.beginPath();
-  if (p.her) {
-    // long hair, over the crown and all the way down her back
-    const w = p.sway * 0.8 + p.swing * 0.04;
-    c.moveTo(headX + 0.062, headY - 0.042);
-    c.bezierCurveTo(headX + 0.04, headY - 0.1, headX - 0.07, headY - 0.105, headX - 0.084, headY - 0.01);
-    c.bezierCurveTo(headX - 0.1, headY + 0.09, -0.125 + w, -0.7, -0.118 + w, -0.6);
-    c.bezierCurveTo(-0.112 + w, -0.54, -0.12 + w, -0.5, -0.085 + w, -0.465);
-    c.bezierCurveTo(-0.05 + w, -0.5, -0.036 + w, -0.56, -0.036, -0.64);
-    c.bezierCurveTo(-0.034, -0.72, -0.012, -0.78, headX - 0.012, headY + 0.045);
-    c.bezierCurveTo(headX - 0.02, headY + 0.0, headX + 0.01, headY - 0.035, headX + 0.062, headY - 0.042);
-  } else {
-    // short hair that follows the shape of his head
-    c.moveTo(headX + 0.064, headY - 0.036);
-    c.bezierCurveTo(headX + 0.062, headY - 0.1, headX - 0.07, headY - 0.112, headX - 0.077, headY - 0.005);
-    c.quadraticCurveTo(headX - 0.076, headY + 0.03, headX - 0.055, headY + 0.044);
-    c.quadraticCurveTo(headX - 0.03, headY + 0.02, headX - 0.022, headY - 0.012);
-    c.quadraticCurveTo(headX + 0.005, headY - 0.04, headX + 0.064, headY - 0.036);
-  }
-  c.fill();
+  c.strokeStyle = RED_EDGE; c.lineWidth = 0.006; c.stroke();
   c.restore();
 }
 
-function drawArm(c, p, k) {
-  enter(c, p, k);
-  const sx = 0, sy = -0.735;
-  // angles: 0 = straight ahead, PI/2 = straight down
-  const hang = 1.45 + p.swing * 0.6;
-  const up   = lerp(hang, p.her ? 0.5 : 0.28, k);
-  const fore = lerp(hang - 0.1, p.her ? 1.0 : 1.5, k);
-  const ex = sx + Math.cos(up) * 0.15,   ey = sy + Math.sin(up) * 0.15;
-  const ux = Math.cos(fore), uy = Math.sin(fore);
-  const hx = ex + ux * 0.12, hy = ey + uy * 0.12;
-  dot(c, hx + ux * 0.028, hy + uy * 0.028, 0.021, SKIN);             // hand
-  line(c, [[sx, sy], [ex, ey], [hx, hy]], 0.062, RED_EDGE);
-  line(c, [[sx, sy], [ex, ey], [hx, hy]], 0.05, RED);
-  c.lineCap = "butt";
-  line(c, [[hx - ux * 0.006, hy - uy * 0.006], [hx + ux * 0.022, hy + uy * 0.022]], 0.054, WHITE);   // cuff
+function drawNeckAndHood(c, p, head) {
+  const [nx, ny] = place(p, 0, -0.765);
+  line(c, [[nx, ny], [head.x, head.y + 0.03]], 0.05 * p.s, SKIN_SHADE);
+  const [hx, hy] = place(p, -0.032, -0.782);
+  c.fillStyle = RED; c.strokeStyle = RED_EDGE; c.lineWidth = 0.006;
+  c.beginPath(); c.ellipse(hx, hy, 0.055 * p.s, 0.027 * p.s, p.d * 0.3, 0, Math.PI * 2); c.fill(); c.stroke();
+}
+
+// A head that can turn: turn = 1 is side-on, turn = 0 faces us. Tilt leans it forward.
+function drawHead(c, p, head) {
+  const R = 0.072 * p.s, A = head.turn * 1.3;
+  const at = a => Math.sin(a) * R;
+  c.save();
+  c.translate(head.x, head.y); c.scale(p.d, 1); c.rotate(head.tilt);
+
+  if (p.her) {
+    // hair all around, then the face over it
+    c.fillStyle = p.hair;
+    c.beginPath(); c.ellipse(-0.04 * R, -0.07 * R, 1.07 * R, 1.08 * R, 0, 0, Math.PI * 2); c.fill();
+    c.save();
+    c.beginPath(); c.ellipse(0.03 * R, 0.06 * R, 0.97 * R, 1.06 * R, 0, 0, Math.PI * 2); c.clip();
+    c.fillStyle = SKIN;
+    c.beginPath(); c.ellipse(at(A) * 0.5, 0.2 * R, 0.8 * R, 0.92 * R, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  } else {
+    // face and jaw, then short hair: swept up in front, tidy around the ear and neck
+    c.save(); c.scale(R, R);
+    c.fillStyle = SKIN;
+    c.beginPath();
+    c.moveTo(0.93, -0.35);
+    c.bezierCurveTo(0.99, 0.1, 0.96, 0.5, 0.8, 0.82);
+    c.bezierCurveTo(0.66, 1.1, 0.36, 1.12, 0.1, 0.98);
+    c.bezierCurveTo(-0.15, 0.85, -0.35, 0.8, -0.62, 0.75);
+    c.lineTo(-0.8, -0.4); c.lineTo(0.2, -0.9);
+    c.closePath(); c.fill();
+    c.fillStyle = p.hair;
+    c.beginPath();
+    c.moveTo(0.94, -0.36);
+    c.bezierCurveTo(1.12, -0.72, 0.92, -1.06, 0.55, -1.12);
+    c.bezierCurveTo(0.0, -1.24, -0.72, -1.05, -0.93, -0.5);
+    c.bezierCurveTo(-1.08, -0.05, -0.98, 0.42, -0.7, 0.78);
+    c.bezierCurveTo(-0.52, 0.74, -0.42, 0.55, -0.4, 0.3);
+    c.lineTo(-0.36, -0.08);
+    c.lineTo(-0.1, -0.08);
+    c.bezierCurveTo(-0.08, 0.06, -0.08, 0.14, -0.06, 0.24);
+    c.lineTo(0.04, 0.2);
+    c.bezierCurveTo(0.05, -0.05, 0.08, -0.22, 0.2, -0.38);
+    c.bezierCurveTo(0.45, -0.5, 0.7, -0.5, 0.94, -0.36);
+    c.fill();
+    c.fillStyle = SKIN_SHADE;
+    c.beginPath(); c.ellipse(-0.23, 0.13, 0.15, 0.22, -0.1, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+
+  // nose
+  c.fillStyle = head.turn > 0.6 ? SKIN : SKIN_SHADE;
+  c.beginPath(); c.ellipse(at(A) * 1.02, 0.2 * R, 0.1 * R, 0.085 * R, 0, 0, Math.PI * 2); c.fill();
+
+  // closed, happy eyes, brows, cheeks (the far side hides as the head turns away)
+  for (const side of [-1, 1]) {
+    const a = A + side * 0.46;
+    if (a > 1.35) continue;
+    const w = Math.max(0.35, Math.cos(a)), x = at(a) * 0.93;
+    c.strokeStyle = "#2a1a16"; c.lineWidth = 0.07 * R;
+    c.beginPath(); c.ellipse(x, 0.0, 0.17 * R * w, 0.1 * R, 0, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
+    if (p.her) line(c, [[x + side * 0.15 * R * w, 0.04 * R], [x + side * 0.23 * R * w, 0.1 * R]], 0.05 * R, "#2a1a16");
+    c.lineWidth = (p.her ? 0.045 : 0.075) * R;
+    c.beginPath(); c.ellipse(x, -0.17 * R, 0.2 * R * w, 0.09 * R, 0, 1.15 * Math.PI, 1.85 * Math.PI); c.stroke();
+    c.globalAlpha = 0.6;
+    c.fillStyle = BLUSH;
+    c.beginPath(); c.ellipse(at(a + side * 0.12) * 0.9, 0.36 * R, 0.17 * R * w, 0.12 * R, 0, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 1;
+  }
+
+  // soft smile
+  const mx = at(A * 0.86) * 0.9, mw = 0.27 * R * Math.max(0.5, Math.cos(A * 0.9));
+  c.strokeStyle = p.her ? "#c2475a" : "#a8604f"; c.lineWidth = 0.075 * R;
+  c.beginPath(); c.ellipse(mx, 0.46 * R, mw, 0.15 * R, 0, 0.12 * Math.PI, 0.88 * Math.PI); c.stroke();
   c.restore();
+}
+
+// Her long hair, from the crown all the way down her back
+function drawLongHair(c, p, head) {
+  const { x, y } = head, [tx] = place(p, -0.1, -0.55), w = p.sway * 0.6 - p.swing * 0.03;
+  c.fillStyle = p.hair;
+  c.beginPath();
+  c.moveTo(x - 0.005, y - 0.07);
+  c.bezierCurveTo(x + 0.05, y - 0.078, x + 0.074, y - 0.03, x + 0.074, y + 0.03);
+  c.bezierCurveTo(x + 0.08, y + 0.1, tx + 0.022 + w, -0.66, tx + 0.02 + w, -0.56);
+  c.bezierCurveTo(tx + 0.02 + w, -0.5, tx + 0.012 + w, -0.45, tx - 0.02 + w, -0.42);
+  c.bezierCurveTo(tx - 0.045 + w, -0.45, tx - 0.052, -0.52, tx - 0.055, -0.58);
+  c.bezierCurveTo(tx - 0.06, -0.66, x + 0.03, y + 0.1, x + 0.02, y + 0.02);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = "#34313f"; c.lineWidth = 0.0035;                     // a few soft strands
+  for (const o of [0, 0.018]) {
+    c.beginPath();
+    c.moveTo(x + 0.052 + o * 0.6, y + 0.02);
+    c.bezierCurveTo(x + 0.06 + o, y + 0.1, tx - 0.016 + o + w, -0.62, tx - 0.018 + o + w, -0.48);
+    c.stroke();
+  }
+}
+
+// Arms swing while walking, then move smoothly into the hug.
+// hug = [elbow, hand] in the scene; far arms are drawn behind the bodies.
+function drawArm(c, p, k, hug, far) {
+  const S = place(p, far ? 0.02 : -0.005, -0.725);
+  const swing = (far ? -1 : 1) * p.swing * 0.8;
+  const ang = (a, b) => Math.atan2(b[1] - a[1], (b[0] - a[0]) * p.d);
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const L = 0.15 * p.s;
+  const up = lerp(1.5 + swing, ang(S, hug[0]), k), fore = lerp(1.38 + swing, ang(hug[0], hug[1]), k);
+  const l1 = lerp(L, len(S, hug[0]), k), l2 = lerp(L * 0.92, len(hug[0], hug[1]), k);
+  const E = [S[0] + p.d * Math.cos(up) * l1, S[1] + Math.sin(up) * l1];
+  const u = [p.d * Math.cos(fore), Math.sin(fore)];
+  const Q = [E[0] + u[0] * l2, E[1] + u[1] * l2];
+  const z = p.s;
+
+  // hand: palm and resting fingers
+  line(c, [Q, [Q[0] + u[0] * 0.03 * z, Q[1] + u[1] * 0.03 * z]], 0.034 * z, far ? SKIN_SHADE : SKIN);
+  line(c, [[Q[0] + u[0] * 0.03 * z, Q[1] + u[1] * 0.03 * z], [Q[0] + u[0] * 0.05 * z, Q[1] + u[1] * 0.05 * z + 0.006 * k]], 0.022 * z, far ? SKIN_SHADE : SKIN);
+  // sleeve, with a rounded elbow
+  const sleeve = (w, color) => {
+    c.strokeStyle = color; c.lineWidth = w;
+    c.beginPath(); c.moveTo(S[0], S[1]);
+    const m = 0.72;
+    c.lineTo(lerp(S[0], E[0], m), lerp(S[1], E[1], m));
+    c.quadraticCurveTo(E[0], E[1], lerp(E[0], Q[0], 1 - m), lerp(E[1], Q[1], 1 - m));
+    c.lineTo(Q[0], Q[1]); c.stroke();
+  };
+  sleeve(0.067 * z, RED_EDGE);
+  sleeve(0.056 * z, far ? "#b91f33" : RED);
+  c.lineCap = "butt";
+  line(c, [[Q[0] - u[0] * 0.006, Q[1] - u[1] * 0.006], [Q[0] + u[0] * 0.02, Q[1] + u[1] * 0.02]], 0.06 * z, WHITE);
+  c.lineCap = "round";
 }
 
 function heartPath(c, x, y, s) {
@@ -272,13 +353,39 @@ function heartPath(c, x, y, s) {
 }
 
 function drawCouple(c, t) {
-  const s = scene(t);
-  c.save();
-  drawBody(c, s.her, s.k);
-  drawBody(c, s.him, s.k);
-  drawArm(c, s.her, s.k);      // her arms around his waist
-  drawArm(c, s.him, s.k);      // his arms around her back
+  const sc = scene(t), k = sc.k;
+  // switch to the "his height" units used above
+  const unit = q => ({ ...q, x: (q.x - cx) / Hf, lean: q.d * (q.her ? 0.02 : 0.03) * k + q.sway });
+  const him = unit(sc.him), her = unit(sc.her);
+  const turnK = ease(clamp01((t - T_HUG - HUG * 0.25) / (HUG * 0.9)));   // heads settle just after the arms
 
+  // heads: upright while walking; then hers rests on his chest and his bows over hers
+  const headAt = (p, x, y, tilt, turn) => {
+    const [wx, wy] = place(p, 0.012, -0.89);
+    const sx = p.sway * 0.8;
+    return { x: lerp(wx, x + sx, turnK), y: lerp(wy, y, turnK), tilt: lerp(0, tilt, turnK), turn: lerp(1, turn, turnK) };
+  };
+  const hisHead = headAt(him, -0.05, -0.905, 0.3, 0.84);
+  const herHead = headAt(her, 0.046, -0.768, 0.32, 0.22);
+
+  c.save();
+  c.translate(cx, groundY); c.scale(Hf, Hf);
+  c.lineCap = c.lineJoin = "round";
+
+  drawArm(c, her, k, [[-0.06, -0.69], [-0.1, -0.74]], true);          // her far arm, behind his neck
+  drawArm(c, him, k, [[0.03, -0.57], [0.128, -0.55]], true);          // his far arm, behind her back
+  drawBody(c, him);
+  drawNeckAndHood(c, him, hisHead);
+  drawHead(c, him, hisHead);
+  drawBody(c, her);
+  drawNeckAndHood(c, her, herHead);
+  drawLongHair(c, her, herHead);
+  drawHead(c, her, herHead);
+  drawArm(c, him, k, [[-0.04, -0.555], [0.108, -0.53]], false);       // his arm low around her waist
+  drawArm(c, her, k, [[-0.112, -0.672], [-0.112, -0.772]], false);    // her arm up over his shoulder
+  c.restore();
+
+  c.save();
   // a little heart floats up once they hug
   const hk = clamp01((t - T_HUG - HUG * 0.6) / 1200);
   if (hk > 0) {
@@ -559,17 +666,179 @@ function drawSnowPoem(e) {
   }
 }
 
-// Where the bunny is on its way to the horizon (u goes 0 to 1)
+// Where the bunny is on its way into the trees (u goes 0 to 1)
+const horizonY = () => H * 0.618;
 function bunnyPath(u) {
-  const s = Math.pow(0.045, u);                         // shrinks as it gets farther away
-  const horizon = H * 0.618;
-  return { s, x: cx + (1 - s) * Math.min(W * 0.3, H * 0.35) + Math.sin(u * 6) * W * 0.05 * s,
-           y: horizon + (bunnyY() - horizon) * s };
+  const s = Math.pow(0.05, u);                          // shrinks as it gets farther away
+  return { s, x: cx + (1 - s) * Math.min(W * 0.13, H * 0.16) + Math.sin(u * 6) * W * 0.05 * s,
+           y: horizonY() + (bunnyY() - horizonY()) * s };
 }
 
-const HOPS = 15;
+const HOPS = 16;
+
+// Real rabbit tracks: two small front paws, then two long back feet ahead of them
+function drawPrints(count) {
+  for (let i = 0; i < count; i++) {
+    const q = bunnyPath(i / HOPS), n = bunnyPath((i + 0.4) / HOPS), z = bunnySize() * q.s;
+    const a = Math.atan2(n.y - q.y, n.x - q.x);
+    const fx = Math.cos(a), fy = Math.sin(a);
+    for (const [f, side, len, wid] of [[-0.17, -0.025, 0.034, 0.024], [-0.08, 0.03, 0.034, 0.024],
+                                       [0.07, -0.075, 0.072, 0.03], [0.07, 0.075, 0.072, 0.03]]) {
+      const x = q.x + (fx * f - fy * side * 1.2) * z, y = q.y + (fy * f * 0.6 + fx * side * 0.6) * z;
+      ctx.fillStyle = "rgba(240, 246, 255, 0.55)";      // bright rim of pushed-up snow
+      ctx.beginPath(); ctx.ellipse(x, y + 0.012 * z, len * 1.2 * z, wid * 1.15 * z, a, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "rgba(52, 62, 108, 0.85)";
+      ctx.beginPath(); ctx.ellipse(x, y, len * z, wid * 0.85 * z, a, 0, 6.3); ctx.fill();
+    }
+  }
+}
+
+// ---------- The snowy forest ----------
+let forestFor = "";
+function buildForest() {
+  if (forestFor === W + "x" + H) return;
+  forestFor = W + "x" + H;
+  groundEl.width = W * dpr; groundEl.height = H * dpr;
+  const c = groundEl.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.lineCap = "round";
+  let seed = 20261225;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let q = Math.imul(seed ^ seed >>> 15, 1 | seed);
+                      q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; };
+  const hor = horizonY(), depth = bunnyY() - hor;
+  const mix = (a, b, k) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k))).join(",")})`;
+  const MIST = [134, 146, 186], BARK = [26, 25, 40], SNOW = [222, 230, 248];
+
+  // misty sky and snowy floor
+  let gr = c.createLinearGradient(0, 0, 0, hor);
+  gr.addColorStop(0, "#232c50"); gr.addColorStop(0.55, "#55628f"); gr.addColorStop(1, mix(MIST, MIST, 0));
+  c.fillStyle = gr; c.fillRect(0, 0, W, hor + 2);
+  gr = c.createLinearGradient(0, hor, 0, H);
+  gr.addColorStop(0, "#98a4c9"); gr.addColorStop(0.35, "#8592bd"); gr.addColorStop(1, "#505d8c");
+  c.fillStyle = gr; c.fillRect(0, hor, W, H - hor);
+
+  // soft drifts and speckled snow on the ground
+  for (let i = 0; i < 150; i++) {
+    const s = Math.pow(rnd(), 1.4) * 1.7 + 0.04, y = hor + depth * s;
+    if (y > H + 20) continue;
+    c.fillStyle = rnd() < 0.55 ? `rgba(214,224,246,${0.1 + rnd() * 0.14})` : `rgba(62,74,120,${0.06 + rnd() * 0.1})`;
+    c.beginPath(); c.ellipse(rnd() * W, y, (40 + rnd() * 130) * s + 6, (4 + rnd() * 9) * s + 1, 0, 0, 6.3); c.fill();
+  }
+
+  const pathX = s => bunnyPath(Math.log(Math.min(1, s)) / Math.log(0.05)).x;
+  const unit = Math.min(W * 0.17, H * 0.105);           // trunk width of a tree right beside the bunny
+
+  function tree(x, s) {
+    const near = clamp01(Math.pow(s, 0.6));             // far trees sink into the mist
+    const base = hor + depth * s, w = unit * s * (0.75 + rnd() * 0.45) + 1.2;
+    const lean = (rnd() - 0.5) * 0.03 * base, top = -10;
+    const bark = mix(MIST, BARK, 0.22 + 0.78 * near), snow = mix(MIST, SNOW, 0.35 + 0.65 * near);
+    const X = y => x + lean * (1 - y / base);
+    const half = y => w * (0.32 + 0.18 * (y / base));
+
+    // drooping, snow-covered branches
+    const n = s < 0.9 ? 16 : 9;
+    for (let i = 0; i < n; i++) {
+      const y = base * (0.02 + 0.66 * (i + rnd()) / n), dir = rnd() < 0.5 ? -1 : 1;
+      const L = (w * 1.5 + base * 0.07) * (0.5 + rnd() * 0.8), drop = L * (0.15 + rnd() * 0.3);
+      for (const [col, o, lw] of [[bark, 0, 0.055], [snow, -0.04, 0.035]]) {
+        c.strokeStyle = col; c.lineWidth = Math.max(0.5, w * lw);
+        c.beginPath(); c.moveTo(X(y), y + o * w);
+        c.quadraticCurveTo(X(y) + dir * L * 0.5, y - L * 0.06 + o * w, X(y) + dir * L, y + drop + o * w); c.stroke();
+        for (let j = 1; j < 5; j++) {
+          const q = j / 5, bx = X(y) + dir * L * q, byy = y + drop * q * q + o * w;
+          c.beginPath(); c.moveTo(bx, byy); c.lineTo(bx + dir * L * 0.1, byy + L * (0.1 + rnd() * 0.09)); c.stroke();
+        }
+      }
+    }
+
+    // trunk with rough edges and roots
+    c.fillStyle = bark;
+    c.beginPath();
+    const steps = 26;
+    for (let i = 0; i <= steps; i++) { const y = top + (base - top) * i / steps; c.lineTo(X(y) - half(y) * (0.95 + rnd() * 0.1), y); }
+    c.quadraticCurveTo(x - w * 0.6, base + w * 0.1, x - w * 0.95, base + w * 0.2);
+    c.lineTo(x + w * 0.95, base + w * 0.2);
+    c.quadraticCurveTo(x + w * 0.6, base + w * 0.1, x + half(base), base);
+    for (let i = steps; i >= 0; i--) { const y = top + (base - top) * i / steps; c.lineTo(X(y) + half(y) * (0.95 + rnd() * 0.1), y); }
+    c.closePath(); c.fill();
+
+    // bark lines, and snow stuck to one side
+    if (w > 5) {
+      const marks = Math.min(420, w * 7);
+      for (let i = 0; i < marks; i++) {
+        const y = rnd() * base, o = (rnd() * 2 - 1) * 0.85;
+        c.strokeStyle = rnd() < 0.5 ? "rgba(96,98,130,0.35)" : "rgba(8,8,18,0.5)";
+        c.lineWidth = Math.max(0.5, w * 0.018);
+        c.beginPath(); c.moveTo(X(y) + o * half(y), y); c.lineTo(X(y) + o * half(y) + (rnd() - 0.5) * w * 0.06, y + w * (0.1 + rnd() * 0.25)); c.stroke();
+      }
+    }
+    c.fillStyle = snow;
+    const flecks = Math.min(700, 24 + w * 10);
+    for (let i = 0; i < flecks; i++) {
+      const y = rnd() * base, o = 1 - Math.pow(rnd(), 1.5) * 1.35;
+      c.globalAlpha = 0.35 + rnd() * 0.55;
+      c.beginPath(); c.ellipse(X(y) + o * half(y) * 0.92, y, Math.max(0.4, w * (0.012 + rnd() * 0.035)), Math.max(0.5, w * (0.02 + rnd() * 0.05)), 0, 0, 6.3); c.fill();
+    }
+    c.globalAlpha = 1;
+
+    // snow banked around the roots
+    for (let i = 0; i < 16; i++) {
+      const o = (rnd() * 2 - 1), rx = w * (0.35 + rnd() * 0.55), ry = w * (0.07 + rnd() * 0.08);
+      const px = x + o * w * 0.95, py = base + w * (0.17 + rnd() * 0.12);
+      c.save(); c.translate(px, py); c.scale(rx, ry);
+      const soft = c.createRadialGradient(0, 0, 0, 0, 0, 1), k = 0.75 * (0.4 + 0.6 * near);
+      soft.addColorStop(0, `rgba(186,197,228,${k})`); soft.addColorStop(0.5, `rgba(176,188,221,${k * 0.75})`); soft.addColorStop(1, "rgba(160,173,210,0)");
+      c.fillStyle = soft; c.beginPath(); c.arc(0, 0, 1, 0, 6.3); c.fill(); c.restore();
+    }
+  }
+
+  // many trees, far to near, with mist between the layers; the bunny's path stays clear
+  const rows = [[0.05, 46], [0.09, 30], [0.15, 20], [0.24, 13], [0.38, 8], [0.6, 5]];
+  for (const [s0, per] of rows) {
+    const count = Math.max(4, Math.round(per * Math.max(0.55, W / 1100)));
+    for (let i = 0; i < count; i++) {
+      const s = s0 * (0.85 + rnd() * 0.35), x = (i + 0.15 + rnd() * 0.7) / count * W;
+      if (Math.abs(x - pathX(s)) < unit * s * 0.9 + bunnySize() * s * 0.5 + 5) continue;
+      tree(x, s);
+    }
+    gr = c.createLinearGradient(0, hor - H * 0.42, 0, hor + depth * 0.3);
+    gr.addColorStop(0, "rgba(134,146,186,0)"); gr.addColorStop(0.8, "rgba(150,162,200,0.2)"); gr.addColorStop(1, "rgba(150,162,200,0)");
+    c.fillStyle = gr; c.fillRect(0, hor - H * 0.42, W, H * 0.42 + depth * 0.3);
+  }
+
+  // fallen twigs and grass poking through the snow
+  for (let i = 0; i < 80; i++) {
+    const s = 0.2 + rnd() * 1.3, x = rnd() * W, y = hor + depth * s;
+    if (y > H || Math.abs(x - pathX(s)) < bunnySize() * s * 0.5) continue;
+    c.strokeStyle = `rgba(38,38,62,${0.35 + rnd() * 0.35})`; c.lineWidth = 0.6 + s;
+    for (let j = 0; j < 4; j++) {
+      c.beginPath(); c.moveTo(x + j * 2 * s, y);
+      c.quadraticCurveTo(x + (rnd() - 0.5) * 12 * s, y - 8 * s, x + (rnd() - 0.5) * 30 * s, y - (5 + rnd() * 15) * s); c.stroke();
+    }
+  }
+
+  // a small bush still holding its autumn leaves
+  const bs = 0.62, bx = W * 0.23, bby = hor + depth * bs, bh = unit * 1.15;
+  for (let i = 0; i < 9; i++) {
+    const a = -Math.PI / 2 + (rnd() - 0.5) * 1.7, L = bh * (0.6 + rnd() * 0.6);
+    const ex = bx + Math.cos(a) * L, ey = bby + Math.sin(a) * L;
+    c.strokeStyle = "#3a2c3a"; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(bx, bby); c.lineTo(ex, ey); c.stroke();
+    for (let j = 0; j < 9; j++) {
+      const q = 0.4 + rnd() * 0.6;
+      c.fillStyle = ["#b5654a", "#c97b52", "#9c5348", "#e3c9c4"][(rnd() * 4) | 0];
+      c.beginPath(); c.ellipse(lerp(bx, ex, q) + (rnd() - 0.5) * 8, lerp(bby, ey, q) + (rnd() - 0.5) * 6, bh * 0.045, bh * 0.026, rnd() * 3, 0, 6.3); c.fill();
+    }
+  }
+
+  // two big trees framing the view
+  tree(W * 0.07, 1.12);
+  tree(W * 0.95, 1.32);
+}
 
 function drawEnding(now, e) {
+  buildForest();
   groundEl.classList.add("show");
   if (!snowPoem) buildSnowPoem();
 
@@ -583,20 +852,16 @@ function drawEnding(now, e) {
     drawSnowPoem(e);
     ctx.globalAlpha = 1;
   }
+  if (e >= E_RUN) {                                     // a set of prints at every landing spot
+    drawPrints(Math.floor(clamp01((e - E_RUN) / (E_END - E_RUN - 300)) * HOPS * 0.999) + 1);
+  }
   if (e >= E_SIT - 200 && e < E_END) {
     const u = clamp01((e - E_RUN) / (E_END - E_RUN - 300));
     const h = u * HOPS, B = bunnySize();
 
-    // little paw prints left in the snow
-    ctx.fillStyle = "rgba(20, 62, 96, 0.55)";
-    for (let i = 0; i < Math.floor(h); i++) {
-      const q = bunnyPath(i / HOPS), z = B * q.s;
-      for (const [dx, dy] of [[-0.12, 0], [-0.04, 0.035], [0.1, 0.01]]) {
-        ctx.beginPath(); ctx.ellipse(q.x + dx * z, q.y + dy * z, 0.04 * z, 0.016 * z, 0, 0, 6.3); ctx.fill();
-      }
-    }
-
     const q = bunnyPath(u);
+    ctx.fillStyle = `rgba(40, 50, 95, ${0.35 * clamp01((e - E_SIT + 200) / 600) * (1 - clamp01((u - 0.94) / 0.06))})`;   // its shadow
+    ctx.beginPath(); ctx.ellipse(q.x - 0.02 * B * q.s, q.y, 0.27 * B * q.s, 0.045 * B * q.s, 0, 0, 6.3); ctx.fill();
     fctx.clearRect(0, 0, W, H);
     drawBunny(fctx, q.x, q.y, B * q.s, u > 0 && u < 1 ? 1 : 0, h % 1, e);
     ctx.save();
@@ -664,6 +929,7 @@ function loop(now) {
     }
     if (done) endClock += Math.min(100, now - lastNow);   // pauses if she leaves the page
     const e = endClock - 250 - CLEAR - READ;
+    if (e > -READ + 1000) buildForest();
     if (e < 0) drawPoem(now); else drawEnding(now, e);
     for (const p of active) { ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, g, g); }
   }
