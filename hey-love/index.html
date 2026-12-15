@@ -11,30 +11,30 @@
     background: radial-gradient(ellipse at 50% 110%, #06406b 0%, #04223d 45%, #020c1a 100%);
   }
   canvas { display: block; }
+  #c { position: relative; z-index: 1; }
   #hint {
     position: fixed; left: 0; right: 0; bottom: 3.5%;
     text-align: center; color: #4a7fa3; font: 14px system-ui, sans-serif;
-    opacity: 0; transition: opacity 2s; pointer-events: none;
+    opacity: 0; transition: opacity 2s; pointer-events: none; z-index: 1;
   }
   .show { opacity: 1 !important; }
   #open {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at 50% 110%, #06406b 0%, #04223d 45%, #020c1a 100%);
     color: #29b6f6; font-family: 'Pacifico', cursive; font-size: clamp(30px, 7vw, 56px);
     text-shadow: 0 0 18px rgba(41, 182, 246, 0.6);
     cursor: pointer; transition: opacity 1.2s; z-index: 2;
     animation: pulse 2.4s ease-in-out infinite;
   }
   @keyframes pulse { 50% { color: #81d4fa; text-shadow: 0 0 28px rgba(129, 212, 250, 0.8); } }
-  #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+  #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
   #open.gone { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
+<canvas id="snow"></canvas>
 <canvas id="c"></canvas>
 <div id="hint">tap to replay</div>
 <div id="open">tap to open 💙</div>
-<canvas id="snow"></canvas>
 <audio id="song" src="song.mp3" loop preload="auto"></audio>
 <script>
 // Change the name here, or add ?name=Julie to the end of the link.
@@ -117,81 +117,134 @@ function scene(t) {
   const sway = Math.sin(t / 700) * 0.015 * k;        // gentle rocking while hugging
   return {
     k,
-    him: { x: cx - off, d: 1,  s: 1,    color: "#4fc3f7", hair: "#2b8fc4", her: false, swing, sway },
-    her: { x: cx + off, d: -1, s: 0.91, color: "#ffc1d9", hair: "#e48bb0", her: true,  swing: -swing, sway }
+    him: { x: cx - off, d: 1,  s: 1,    hair: "#4a2f22", jeans: "#4a6ea8", shoes: "#8a5a3a", her: false, swing, sway },
+    her: { x: cx + off, d: -1, s: 0.91, hair: "#5d3a28", jeans: "#7fa3d6", shoes: "#c98d5e", her: true,  swing: -swing, sway }
   };
 }
 
+// Colors for the couple. Change these to match you two.
+const SKIN = "#e8b48f", BLUSH = "#e58f83";
+const RED = "#d7263d", RED_EDGE = "#a3152a", GREEN = "#1f8a4c", WHITE = "#fff6f0";
+
+// Both people are drawn facing right; hers is mirrored so they face each other
 function enter(c, p, k) {
   const h = Hf * p.s;
   c.save();
   c.translate(p.x, groundY);
   c.rotate(p.d * (p.her ? 0.03 : 0.05) * k + p.sway);   // lean in toward each other
+  c.scale(p.d * h, h);                                  // 1 unit = this person's height
   c.lineCap = c.lineJoin = "round";
   return h;
 }
 
+function line(c, pts, w, color) {
+  c.strokeStyle = color; c.lineWidth = w;
+  c.beginPath();
+  pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  c.stroke();
+}
+
+function dot(c, x, y, r, color) {
+  c.fillStyle = color;
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+}
+
+function torsoPath(c) {
+  c.beginPath();
+  c.moveTo(-0.03, -0.79);
+  c.quadraticCurveTo(-0.075, -0.785, -0.078, -0.72);
+  c.lineTo(-0.082, -0.46);
+  c.quadraticCurveTo(-0.08, -0.435, -0.055, -0.435);
+  c.lineTo(0.055, -0.435);
+  c.quadraticCurveTo(0.08, -0.435, 0.08, -0.46);
+  c.lineTo(0.07, -0.72);
+  c.quadraticCurveTo(0.065, -0.785, 0.03, -0.79);
+  c.closePath();
+}
+
 function drawBody(c, p, k) {
-  const h = enter(c, p, k), d = p.d;
-  const hipY = -0.47 * h, shY = -0.76 * h, headY = -0.89 * h;
+  enter(c, p, k);
+  const headX = 0.012, headY = -0.89, R = 0.072;
 
-  // legs
-  c.strokeStyle = p.color;
-  c.lineWidth = 0.055 * h;
-  for (const a of [p.swing, -p.swing]) {
-    c.beginPath();
-    c.moveTo(0, hipY);
-    c.lineTo(Math.sin(a) * 0.47 * h * d, hipY + Math.cos(a) * 0.47 * h);
-    c.stroke();
-  }
-
-  c.fillStyle = p.color;
-  if (p.her) {
-    // dress
-    c.beginPath();
-    c.moveTo(-0.055 * h, shY);
-    c.lineTo(0.055 * h, shY);
-    c.lineTo(0.13 * h, -0.3 * h);
-    c.lineTo(-0.13 * h, -0.3 * h);
-    c.closePath();
-    c.fill();
-    c.lineWidth = 0.04 * h; c.strokeStyle = p.color; c.stroke();
-  } else {
-    // torso
-    c.strokeStyle = p.color;
-    c.lineWidth = 0.13 * h;
-    c.beginPath(); c.moveTo(0, shY + 0.03 * h); c.lineTo(0, hipY); c.stroke();
+  // legs and shoes
+  for (const a of [-p.swing, p.swing]) {
+    const fx = Math.sin(a) * 0.42, fy = -0.45 + Math.cos(a) * 0.42;
+    line(c, [[0, -0.45], [fx, fy]], 0.062, p.jeans);
+    line(c, [[fx, fy + 0.012], [fx + 0.035, fy + 0.014]], 0.045, p.shoes);
   }
 
   // neck
-  c.lineWidth = 0.04 * h;
-  c.beginPath(); c.moveTo(0, shY); c.lineTo(d * 0.01 * h, headY + 0.05 * h); c.stroke();
+  line(c, [[0, -0.77], [headX, headY + 0.04]], 0.045, SKIN);
 
-  // hair (hers flows down to her shoulders)
-  c.fillStyle = p.hair;
-  c.beginPath();
-  if (p.her) c.ellipse(-d * 0.025 * h, headY + 0.035 * h, 0.085 * h, 0.115 * h, 0, 0, Math.PI * 2);
-  else       c.ellipse(-d * 0.008 * h, headY - 0.02 * h, 0.078 * h, 0.06 * h, 0, 0, Math.PI * 2);
-  c.fill();
+  // Christmas hoodie: red, with a green band, white zigzag and white hem
+  torsoPath(c);
+  c.fillStyle = RED; c.fill();
+  c.save();
+  c.clip();
+  c.fillStyle = GREEN; c.fillRect(-0.1, -0.665, 0.2, 0.075);
+  c.fillStyle = WHITE;
+  c.fillRect(-0.1, -0.674, 0.2, 0.009);
+  c.fillRect(-0.1, -0.59, 0.2, 0.009);
+  c.fillRect(-0.1, -0.458, 0.2, 0.03);
+  const zig = [];
+  for (let i = 0; i <= 10; i++) zig.push([-0.1 + i * 0.02, i % 2 ? -0.643 : -0.612]);
+  line(c, zig, 0.009, WHITE);
+  for (let i = 0; i < 5; i++) dot(c, -0.07 + i * 0.035, -0.525, 0.006, WHITE);
+  c.restore();
+  torsoPath(c);
+  c.strokeStyle = RED_EDGE; c.lineWidth = 0.007; c.stroke();
+
+  // hood, folded down behind the neck
+  c.fillStyle = RED;
+  c.beginPath(); c.ellipse(-0.04, -0.785, 0.05, 0.03, 0.35, 0, Math.PI * 2); c.fill(); c.stroke();
 
   // head
-  c.fillStyle = p.color;
-  c.beginPath(); c.arc(d * 0.01 * h, headY, 0.072 * h, 0, Math.PI * 2); c.fill();
+  dot(c, headX, headY, R, SKIN);
+  dot(c, headX + R * 0.97, headY + 0.012, 0.011, SKIN);              // nose
+  dot(c, headX + 0.036, headY + 0.028, 0.013, BLUSH);                // cheek
+  c.strokeStyle = "#3a231a"; c.lineWidth = 0.007;                    // happy closed eye
+  c.beginPath(); c.arc(headX + 0.042, headY + 0.004, 0.012, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+
+  // hair
+  c.fillStyle = p.hair;
+  c.beginPath();
+  if (p.her) {
+    // long hair, over the crown and all the way down her back
+    const w = p.sway * 0.8 + p.swing * 0.04;
+    c.moveTo(headX + 0.062, headY - 0.042);
+    c.bezierCurveTo(headX + 0.04, headY - 0.1, headX - 0.07, headY - 0.105, headX - 0.084, headY - 0.01);
+    c.bezierCurveTo(headX - 0.1, headY + 0.09, -0.125 + w, -0.7, -0.118 + w, -0.6);
+    c.bezierCurveTo(-0.112 + w, -0.54, -0.12 + w, -0.5, -0.085 + w, -0.465);
+    c.bezierCurveTo(-0.05 + w, -0.5, -0.036 + w, -0.56, -0.036, -0.64);
+    c.bezierCurveTo(-0.034, -0.72, -0.012, -0.78, headX - 0.012, headY + 0.045);
+    c.bezierCurveTo(headX - 0.02, headY + 0.0, headX + 0.01, headY - 0.035, headX + 0.062, headY - 0.042);
+  } else {
+    // short hair that follows the shape of his head
+    c.moveTo(headX + 0.064, headY - 0.036);
+    c.bezierCurveTo(headX + 0.062, headY - 0.1, headX - 0.07, headY - 0.112, headX - 0.077, headY - 0.005);
+    c.quadraticCurveTo(headX - 0.076, headY + 0.03, headX - 0.055, headY + 0.044);
+    c.quadraticCurveTo(headX - 0.03, headY + 0.02, headX - 0.022, headY - 0.012);
+    c.quadraticCurveTo(headX + 0.005, headY - 0.04, headX + 0.064, headY - 0.036);
+  }
+  c.fill();
   c.restore();
 }
 
 function drawArm(c, p, k) {
-  const h = enter(c, p, k), d = p.d;
-  const sx = d * 0.01 * h, sy = -0.74 * h;
+  enter(c, p, k);
+  const sx = 0, sy = -0.735;
   // angles: 0 = straight ahead, PI/2 = straight down
   const hang = 1.45 + p.swing * 0.6;
-  const up   = lerp(hang, p.her ? 0.35 : 0.25, k);
-  const fore = lerp(hang + 0.1, p.her ? 1.0 : 1.2, k);
-  const ex = sx + d * Math.cos(up) * 0.16 * h,   ey = sy + Math.sin(up) * 0.16 * h;
-  const hx = ex + d * Math.cos(fore) * 0.15 * h, hy = ey + Math.sin(fore) * 0.15 * h;
-  c.strokeStyle = p.color;
-  c.lineWidth = 0.045 * h;
-  c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.lineTo(hx, hy); c.stroke();
+  const up   = lerp(hang, p.her ? 0.5 : 0.28, k);
+  const fore = lerp(hang - 0.1, p.her ? 1.0 : 1.5, k);
+  const ex = sx + Math.cos(up) * 0.15,   ey = sy + Math.sin(up) * 0.15;
+  const ux = Math.cos(fore), uy = Math.sin(fore);
+  const hx = ex + ux * 0.12, hy = ey + uy * 0.12;
+  dot(c, hx + ux * 0.028, hy + uy * 0.028, 0.021, SKIN);             // hand
+  line(c, [[sx, sy], [ex, ey], [hx, hy]], 0.062, RED_EDGE);
+  line(c, [[sx, sy], [ex, ey], [hx, hy]], 0.05, RED);
+  c.lineCap = "butt";
+  line(c, [[hx - ux * 0.006, hy - uy * 0.006], [hx + ux * 0.022, hy + uy * 0.022]], 0.054, WHITE);   // cuff
   c.restore();
 }
 
@@ -207,25 +260,19 @@ function heartPath(c, x, y, s) {
   c.closePath();
 }
 
-function drawCouple(c, t, glow) {
+function drawCouple(c, t) {
   const s = scene(t);
   c.save();
-  if (glow) { c.shadowBlur = 22; }
-  for (const [p, col] of [[s.her, s.her.color], [s.him, s.him.color]]) {
-    if (glow) c.shadowColor = col;
-    drawBody(c, p, s.k);
-  }
-  if (glow) c.shadowColor = s.her.color;
+  drawBody(c, s.her, s.k);
+  drawBody(c, s.him, s.k);
   drawArm(c, s.her, s.k);      // her arms around his waist
-  if (glow) c.shadowColor = s.him.color;
-  drawArm(c, s.him, s.k);      // his arms over her shoulders
+  drawArm(c, s.him, s.k);      // his arms around her back
 
   // a little heart floats up once they hug
   const hk = clamp01((t - T_HUG - HUG * 0.6) / 1200);
   if (hk > 0) {
     const beat = 1 + 0.08 * Math.pow(Math.max(0, Math.sin(t / 1000 * Math.PI * 1.6)), 3);
     const size = Hf * 0.0042 * easeOut(hk) * beat;
-    if (glow) c.shadowColor = "#ff6f91";
     c.fillStyle = "#ff8fab";
     c.globalAlpha = hk;
     heartPath(c, cx, groundY - Hf * (1.02 + 0.12 * easeOut(hk)), size);
@@ -240,7 +287,7 @@ function dissolve(t) {
   const cap = document.createElement("canvas");
   cap.width = W; cap.height = H;
   const m = cap.getContext("2d");
-  drawCouple(m, t, false);
+  drawCouple(m, t);
   const px = m.getImageData(0, 0, W, H).data;
   const step = 2;
   dust = [];
@@ -415,7 +462,7 @@ function loop(now) {
 
   if (t < T_DISSOLVE) {
     fctx.clearRect(0, 0, W, H);
-    drawCouple(fctx, t, false);
+    drawCouple(fctx, t);
     ctx.save();
     ctx.shadowColor = "rgba(170, 215, 255, 0.75)";
     ctx.shadowBlur = 24;
@@ -442,26 +489,25 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// ---------- Snow on the opening screen ----------
-// Falls while she's on "tap to open", bursts into a flurry when she taps,
-// then drifts away during the hug so the poem stays easy to read.
+// ---------- December snow ----------
+// Falls the whole time, on its own layer behind the words and the couple.
+// A tap on "tap to open" adds an extra flurry.
 const snowEl = document.getElementById("snow");
 const nctx = snowEl.getContext("2d");
-let flakes = [], snowing = true, snowLast = 0;
+let flakes = [], snowLast = 0;
 
-function flake(y, burst) {
+function flake(y, extra) {
   const r = 1 + Math.random() * 2.6;
-  return { x: Math.random() * innerWidth, y, r, vy: (14 + r * 16) * (burst ? 2.2 : 1),
-           p: Math.random() * 6.3, a: 0.45 + Math.random() * 0.5 };
+  return { x: Math.random() * innerWidth, y, r, vy: (14 + r * 16) * (extra ? 2.2 : 1),
+           p: Math.random() * 6.3, a: 0.35 + Math.random() * 0.45, extra };
 }
 
 function sizeSnow() {
   const d = Math.min(window.devicePixelRatio || 1, 2);
   snowEl.width = innerWidth * d; snowEl.height = innerHeight * d;
   nctx.setTransform(d, 0, 0, d, 0, 0);
-  if (!snowing) return;
   const n = Math.min(170, Math.round(innerWidth * innerHeight / 4500));
-  flakes = Array.from({ length: n }, () => flake(Math.random() * innerHeight));
+  flakes = Array.from({ length: n }, () => flake(Math.random() * innerHeight, false));
 }
 
 function snowLoop(now) {
@@ -472,25 +518,18 @@ function snowLoop(now) {
     f.y += f.vy * dt;
     f.x += Math.sin(now / 1100 + f.p) * 14 * dt;
     if (f.y > innerHeight + 5) {
-      if (!snowing) return false;
+      if (f.extra) return false;
       f.y = -5; f.x = Math.random() * innerWidth;
     }
     nctx.globalAlpha = f.a;
     nctx.beginPath(); nctx.arc(f.x, f.y, f.r, 0, 6.3); nctx.fill();
     return true;
   });
-  if (snowing || flakes.length) requestAnimationFrame(snowLoop);
-  else nctx.clearRect(0, 0, innerWidth, innerHeight);
+  requestAnimationFrame(snowLoop);
 }
 
 function flurry() {
-  snowing = false;
-  for (const f of flakes) f.vy = Math.max(f.vy * 2.2, innerHeight / 8);   // all gone before the poem
-  for (let i = 0; i < 120; i++) {
-    const f = flake(-Math.random() * innerHeight * 0.4, true);
-    f.vy = Math.max(f.vy, innerHeight / 5);
-    flakes.push(f);
-  }
+  for (let i = 0; i < 120; i++) flakes.push(flake(-Math.random() * innerHeight * 0.4, true));
 }
 
 sizeSnow();
