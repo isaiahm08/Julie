@@ -41,10 +41,10 @@
 <canvas id="c"></canvas>
 <div id="hint">tap to replay</div>
 <div id="open">tap to open 💙</div>
-<audio id="song" src="song.mp3" loop preload="none"></audio>
+<audio id="song" src="song.mp3?v=2" loop preload="auto"></audio>
 <script>
-// Music is paused for now. Set this to true to turn it back on (it plays song.mp3).
-const MUSIC = false;
+// Set this to false to turn the music off (it plays song.mp3).
+const MUSIC = true;
 
 // Change the name here, or add ?name=Julie to the end of the link.
 const NAME = new URLSearchParams(location.search).get("name") || "Julie";
