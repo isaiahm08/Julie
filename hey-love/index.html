@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>For You 💙</title>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; font-family: Georgia, serif;
+    background: radial-gradient(ellipse at 50% 110%, #06406b 0%, #04223d 45%, #020c1a 100%);
+  }
+  canvas { display: block; }
+  #hint {
+    position: fixed; left: 0; right: 0; bottom: 3.5%;
+    text-align: center; color: #4a7fa3; font: 14px system-ui, sans-serif;
+    opacity: 0; transition: opacity 2s; pointer-events: none;
+  }
+  .show { opacity: 1 !important; }
+  #open {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 110%, #06406b 0%, #04223d 45%, #020c1a 100%);
+    color: #29b6f6; font-family: 'Dancing Script', cursive; font-size: clamp(30px, 7vw, 56px);
+    text-shadow: 0 0 18px rgba(41, 182, 246, 0.6);
+    cursor: pointer; transition: opacity 1.2s; z-index: 2;
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { color: #81d4fa; text-shadow: 0 0 28px rgba(129, 212, 250, 0.8); } }
+  #open.gone { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">tap to replay</div>
+<div id="open">tap to open 💙</div>
+<audio id="song" src="song.mp3" loop preload="auto"></audio>
+<script>
+// Change the name here, or add ?name=Julie to the end of the link.
+const NAME = new URLSearchParams(location.search).get("name") || "Julie";
+
+// The poem the sand writes. Edit any line you like.
+const POEM = [
+  NAME + ",",
+  "if every grain of sand that fell",
+  "were one more way I love you,",
+  "the sky would never empty",
+  "and the shore would never end.",
+  "You are my calm, my home, my forever,",
+  "so here's the sky, falling for you,",
+  "the way I always will."
+];
+
+const OCEAN = ["#00b4d8", "#29c4e6", "#48cae4", "#6fd6ee", "#90e0ef", "#ade8f4", "#caf0f8"];
+const FOAM  = ["#e0f7ff", "#caf0f8", "#ffffff", "#b8ecff"];
+
+// Timeline (milliseconds after the page opens)
+const WALK = 3800, HUG = 1200, HOLD = 3000, FADE = 1200;
+const T_HUG = WALK, T_HOLD = T_HUG + HUG, T_DISSOLVE = T_HOLD + HOLD, T_POEM = T_DISSOLVE + FADE;
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const sand = document.createElement("canvas");   // holds poem grains that have landed
+const sctx = sand.getContext("2d");
+const hintEl = document.getElementById("hint");
+
+let W, H, dpr, cx, groundY, Hf, stars;
+let t0, dissolved, dust, poemTargets, next, active, rate, g, done;
+
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const clamp01 = t => Math.max(0, Math.min(1, t));
+const pick = list => list[(Math.random() * list.length) | 0];
+const lerp = (a, b, k) => a + (b - a) * k;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const c of [canvas, sand]) { c.width = W * dpr; c.height = H * dpr; }
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  cx = W / 2;
+  Hf = Math.min(H * 0.42, W * 0.62);   // height of the taller person
+  groundY = H * 0.5 + Hf * 0.5;
+
+  stars = [];
+  for (let i = 0; i < 140; i++) {
+    stars.push({ x: Math.random() * W, y: Math.random() * H * 0.85, r: Math.random() * 1.3 + 0.3,
+                 p: Math.random() * Math.PI * 2, s: 0.5 + Math.random() * 1.5 });
+  }
+}
+
+// ---------- The two people ----------
+
+// Where each person stands and how far into the hug they are, at time t
+function scene(t) {
+  const walk = clamp01(t / WALK);
+  const e = easeOut(walk);
+  const k = ease(clamp01((t - T_HUG) / HUG));       // 0 = arms down, 1 = full hug
+  const far = Math.min(W * 0.4, Hf * 1.1);
+  const gap = lerp(Hf * 0.13, Hf * 0.08, k);
+  const off = gap + far * (1 - e);
+  const swing = Math.sin(t / 165) * 0.36 * Math.min(1, (1 - walk) * 4);
+  const sway = Math.sin(t / 700) * 0.015 * k;        // gentle rocking while hugging
+  return {
+    k,
+    him: { x: cx - off, d: 1,  s: 1,    color: "#4fc3f7", hair: "#2b8fc4", her: false, swing, sway },
+    her: { x: cx + off, d: -1, s: 0.91, color: "#ffc1d9", hair: "#e48bb0", her: true,  swing: -swing, sway }
+  };
+}
+
+function enter(c, p, k) {
+  const h = Hf * p.s;
+  c.save();
+  c.translate(p.x, groundY);
+  c.rotate(p.d * 0.05 * k + p.sway);   // lean in toward each other
+  c.lineCap = c.lineJoin = "round";
+  return h;
+}
+
+function drawBody(c, p, k) {
+  const h = enter(c, p, k), d = p.d;
+  const hipY = -0.47 * h, shY = -0.76 * h, headY = -0.89 * h;
+
+  // legs
+  c.strokeStyle = p.color;
+  c.lineWidth = 0.055 * h;
+  for (const a of [p.swing, -p.swing]) {
+    c.beginPath();
+    c.moveTo(0, hipY);
+    c.lineTo(Math.sin(a) * 0.47 * h * d, hipY + Math.cos(a) * 0.47 * h);
+    c.stroke();
+  }
+
+  c.fillStyle = p.color;
+  if (p.her) {
+    // dress
+    c.beginPath();
+    c.moveTo(-0.055 * h, shY);
+    c.lineTo(0.055 * h, shY);
+    c.lineTo(0.13 * h, -0.3 * h);
+    c.lineTo(-0.13 * h, -0.3 * h);
+    c.closePath();
+    c.fill();
+    c.lineWidth = 0.04 * h; c.strokeStyle = p.color; c.stroke();
+  } else {
+    // torso
+    c.strokeStyle = p.color;
+    c.lineWidth = 0.13 * h;
+    c.beginPath(); c.moveTo(0, shY + 0.03 * h); c.lineTo(0, hipY); c.stroke();
+  }
+
+  // neck
+  c.lineWidth = 0.04 * h;
+  c.beginPath(); c.moveTo(0, shY); c.lineTo(d * 0.01 * h, headY + 0.05 * h); c.stroke();
+
+  // hair (hers flows down to her shoulders)
+  c.fillStyle = p.hair;
+  c.beginPath();
+  if (p.her) c.ellipse(-d * 0.025 * h, headY + 0.035 * h, 0.085 * h, 0.115 * h, 0, 0, Math.PI * 2);
+  else       c.ellipse(-d * 0.008 * h, headY - 0.02 * h, 0.078 * h, 0.06 * h, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // head
+  c.fillStyle = p.color;
+  c.beginPath(); c.arc(d * 0.01 * h, headY, 0.072 * h, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
+function drawArm(c, p, k) {
+  const h = enter(c, p, k), d = p.d;
+  const sx = d * 0.01 * h, sy = -0.74 * h;
+  // angles: 0 = straight ahead, PI/2 = straight down
+  const hang = 1.45 + p.swing * 0.6;
+  const up   = lerp(hang, p.her ? 0.35 : -0.05, k);
+  const fore = lerp(hang + 0.1, p.her ? 1.0 : 1.2, k);
+  const ex = sx + d * Math.cos(up) * 0.16 * h,   ey = sy + Math.sin(up) * 0.16 * h;
+  const hx = ex + d * Math.cos(fore) * 0.15 * h, hy = ey + Math.sin(fore) * 0.15 * h;
+  c.strokeStyle = p.color;
+  c.lineWidth = 0.045 * h;
+  c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.lineTo(hx, hy); c.stroke();
+  c.restore();
+}
+
+function heartPath(c, x, y, s) {
+  c.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const a = (i / 60) * Math.PI * 2;
+    const hx = 16 * Math.pow(Math.sin(a), 3);
+    const hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+    const px = x + hx * s, py = y - hy * s;
+    i ? c.lineTo(px, py) : c.moveTo(px, py);
+  }
+  c.closePath();
+}
+
+function drawCouple(c, t, glow) {
+  const s = scene(t);
+  c.save();
+  if (glow) { c.shadowBlur = 22; }
+  for (const [p, col] of [[s.her, s.her.color], [s.him, s.him.color]]) {
+    if (glow) c.shadowColor = col;
+    drawBody(c, p, s.k);
+  }
+  if (glow) c.shadowColor = s.her.color;
+  drawArm(c, s.her, s.k);      // her arms around his waist
+  if (glow) c.shadowColor = s.him.color;
+  drawArm(c, s.him, s.k);      // his arms over her shoulders
+
+  // a little heart floats up once they hug
+  const hk = clamp01((t - T_HUG - HUG * 0.6) / 1200);
+  if (hk > 0) {
+    const beat = 1 + 0.08 * Math.pow(Math.max(0, Math.sin(t / 1000 * Math.PI * 1.6)), 3);
+    const size = Hf * 0.0042 * easeOut(hk) * beat;
+    if (glow) c.shadowColor = "#ff6f91";
+    c.fillStyle = "#ff8fab";
+    c.globalAlpha = hk;
+    heartPath(c, cx, groundY - Hf * (1.02 + 0.12 * easeOut(hk)), size);
+    c.fill();
+  }
+  c.restore();
+}
+
+// ---------- Turning them into sand ----------
+
+function dissolve(t) {
+  const cap = document.createElement("canvas");
+  cap.width = W; cap.height = H;
+  const m = cap.getContext("2d");
+  drawCouple(m, t, false);
+  const px = m.getImageData(0, 0, W, H).data;
+  const step = 2;
+  dust = [];
+  for (let y = 0; y < H; y += step) {
+    for (let x = 0; x < W; x += step) {
+      const i = (y * W + x) * 4;
+      if (px[i + 3] < 128) continue;
+      dust.push({
+        x, y, c: `rgb(${px[i]},${px[i + 1]},${px[i + 2]})`,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: -(0.6 + Math.random() * 2.6),
+        delay: Math.random() * 500 + (groundY - y) * 0.6,   // heads go first, feet last
+        life: 1400 + Math.random() * 1400
+      });
+    }
+  }
+}
+
+function drawDust(t) {
+  const age = t - T_DISSOLVE;
+  for (const p of dust) {
+    const a = age - p.delay;
+    if (a < 0) { ctx.globalAlpha = 1; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 2, 2); continue; }
+    const f = a / p.life;
+    if (f >= 1) continue;
+    const n = a / 16;
+    ctx.globalAlpha = 1 - f;
+    ctx.fillStyle = p.c;
+    ctx.fillRect(p.x + p.vx * n + Math.sin(n / 9 + p.y) * 3, p.y + p.vy * n - 0.01 * n * n, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- The poem, written by falling sand ----------
+
+function buildPoem() {
+  const mask = document.createElement("canvas");
+  mask.width = W; mask.height = H;
+  const m = mask.getContext("2d");
+
+  let fs = Math.min(H * 0.05, 40);
+  const fit = () => {
+    m.font = `700 ${fs}px 'Dancing Script', cursive`;
+    let widest = 0;
+    for (const line of POEM.slice(1)) widest = Math.max(widest, m.measureText(line).width);
+    return widest;
+  };
+  const widest = fit();
+  if (widest > W * 0.94) fs *= (W * 0.94) / widest;
+  const lh = fs * 1.42, nameFs = fs * 1.9;
+  const total = nameFs * 1.3 + lh * (POEM.length - 1);
+  if (total > H * 0.9) fs *= (H * 0.9) / total;
+
+  g = Math.max(1.2, fs / 16);   // grain size
+  m.textAlign = "center";
+  m.textBaseline = "middle";
+
+  let y = H / 2 - (fs * 1.9 * 1.3 + fs * 1.42 * (POEM.length - 1)) / 2 + fs * 1.9 * 0.6;
+  poemTargets = [];
+  POEM.forEach((line, li) => {
+    const size = li === 0 ? fs * 1.9 : fs;
+    m.clearRect(0, 0, W, H);
+    m.font = `700 ${size}px 'Dancing Script', cursive`;
+    m.fillStyle = "#fff";
+    m.fillText(line, cx, y);
+    const top = Math.max(0, Math.floor(y - size)), bottom = Math.min(H, Math.ceil(y + size));
+    const data = m.getImageData(0, top, W, bottom - top).data;
+    const grains = [];
+    for (let py = top; py < bottom; py += g) {
+      for (let px = 0; px < W; px += g) {
+        const ix = Math.round(px), iy = Math.round(py) - top;
+        if (iy >= bottom - top) continue;
+        if (data[(iy * W + ix) * 4 + 3] < 90) continue;
+        grains.push({ tx: px, ty: py, c: li === 0 ? pick(FOAM) : pick(OCEAN),
+                      order: px + Math.random() * size * 2.5 });   // written left to right
+      }
+    }
+    grains.sort((a, b) => a.order - b.order);
+    poemTargets.push(...grains);
+    y += li === 0 ? size * 0.7 + fs * 1.42 * 0.75 : fs * 1.42;
+  });
+  rate = Math.max(3, Math.ceil(poemTargets.length / (60 * 13)));   // about 13 seconds to write
+}
+
+function spawn() {
+  for (let i = 0; i < rate && next < poemTargets.length; i++, next++) {
+    const t = poemTargets[next];
+    active.push({ tx: t.tx, ty: t.ty, c: t.c,
+                  x: t.tx + (Math.random() - 0.5) * 80,
+                  y: -10 - Math.random() * 120,
+                  vy: 1 + Math.random() * 2 });
+  }
+}
+
+function update() {
+  for (let i = active.length - 1; i >= 0; i--) {
+    const p = active[i];
+    p.vy += 0.35;
+    p.y += p.vy;
+    p.x += (p.tx - p.x) * 0.07;
+    if (p.y >= p.ty) {
+      sctx.fillStyle = p.c;
+      sctx.fillRect(p.tx, p.ty, g + 0.5, g + 0.5);
+      active[i] = active[active.length - 1];
+      active.pop();
+    }
+  }
+}
+
+// ---------- Main loop ----------
+
+function drawStars(now) {
+  for (const s of stars) {
+    ctx.globalAlpha = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(now / 1000 * s.s + s.p));
+    ctx.fillStyle = "#cfefff";
+    ctx.fillRect(s.x, s.y, s.r, s.r);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function start() {
+  resize();
+  sctx.clearRect(0, 0, W, H);
+  t0 = performance.now();
+  dissolved = false; dust = [];
+  poemTargets = null; next = 0; active = []; done = false;
+  hintEl.classList.remove("show");
+}
+
+function loop(now) {
+  const t = now - t0;
+  ctx.clearRect(0, 0, W, H);
+  drawStars(now);
+
+  if (t < T_DISSOLVE) {
+    drawCouple(ctx, t, true);
+  } else {
+    if (!dissolved) { dissolve(T_DISSOLVE); dissolved = true; }
+    drawDust(t);
+  }
+
+  if (t >= T_POEM) {
+    if (!poemTargets) buildPoem();
+    if (!done) {
+      spawn();
+      update();
+      if (next >= poemTargets.length && active.length === 0) {
+        done = true;
+        setTimeout(() => hintEl.classList.add("show"), 2000);
+      }
+    }
+    ctx.save();
+    ctx.shadowColor = "rgba(72, 202, 228, 0.55)";
+    ctx.shadowBlur = done ? 14 : 6;
+    ctx.drawImage(sand, 0, 0, W, H);
+    ctx.restore();
+    for (const p of active) { ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, g, g); }
+  }
+  requestAnimationFrame(loop);
+}
+
+let started = false;
+addEventListener("click", () => { if (started && done) start(); });
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (started) start(); }, 250); });
+
+// Tapping "open" starts the song and the scene together
+const openEl = document.getElementById("open");
+const song = document.getElementById("song");
+openEl.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (started) return;
+  started = true;
+  openEl.classList.add("gone");
+  song.play().catch(() => {});
+  document.fonts.load("700 40px 'Dancing Script'").catch(() => {}).then(() => {
+    start();
+    requestAnimationFrame(loop);
+  });
+});
+</script>
+</body>
+</html>
